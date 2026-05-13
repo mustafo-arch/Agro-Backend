@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ================= ENUMS =================
+
+enum Role {
+  ADMIN
+  FARMER
+  DRIVER
+  BUYER
+}
+
+enum LoadStatus {
+  OPEN
+  RESERVED
+  NEGOTIATING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  IN_DELIVERY
+  COMPLETED
+}
+
+// ================= MODELS =================
+
+model User {
+  id       String @id @default(uuid())
+  name     String
+  phone    String @unique
+  password String
+  role     Role
+
+  isVerified Boolean @default(false)
+  isBlocked  Boolean @default(false)
+
+  rating      Float @default(5)
+  totalOrders Int   @default(0)
+
+  warningCount     Int       @default(0)
+  tempBlockedUntil DateTime?
+  refreshToken     String?
+
+  createdAt DateTime @default(now())
+notifications Notification[]
+  // ================= RELATIONS =================
+
+  farmerLoads Load[] @relation("FarmerLoads")
+  driverLoads Load[] @relation("DriverLoads")
+
+  sentMessages Message[] @relation("SenderMessages")
+
+  // 🔥 ORDER RELATIONS (YANGI)
+  buyerOrders  Order[] @relation("BuyerOrders")
+  driverOrders Order[] @relation("DriverOrders")
+
+  // 🔥 REVIEW
+  givenReviews    Review[] @relation("FromUser")
+  receivedReviews Review[] @relation("ToUser")
+
+  // 🔥 REPORT
+  reportsMade Report[] @relation("Reporter")
+  reportsGot  Report[] @relation("ReportedUser")
+}
+
+model Load {
+  id String @id @default(uuid())
+
+  farmerId String
+  farmer   User   @relation("FarmerLoads", fields: [farmerId], references: [id])
+
+  driverId String?
+  driver   User?   @relation("DriverLoads", fields: [driverId], references: [id])
+imageUrl String?
+description String?
+  fromLocation String
+  toLocation   String
+  price        Decimal @db.Decimal(10, 2)
+  weight       Float
+
+  status LoadStatus @default(OPEN)
+
+  reservedBy String?
+  expiresAt  DateTime?
+
+  createdAt DateTime @default(now())
+
+  messages Message[]
+  orders   Order[]
+  reviews  Review[]
+}
+
+model Order {
+  id String @id @default(uuid())
+
+  loadId String
+  load   Load   @relation(fields: [loadId], references: [id])
+
+  buyerId String
+  buyer   User   @relation("BuyerOrders", fields: [buyerId], references: [id])
+
+  driverId String?
+  driver   User?   @relation("DriverOrders", fields: [driverId], references: [id])
+
+  status OrderStatus @default(PENDING)
+
+  createdAt DateTime  @default(now())
+  messages  Message[]
+
+  @@index([buyerId])
+  @@index([driverId])
+  @@index([loadId])
+}
+
+model Message {
+  id String @id @default(uuid())
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  senderId String
+  sender   User   @relation("SenderMessages", fields: [senderId], references: [id])
+
+  text      String
+  createdAt DateTime @default(now())
+  load      Load?    @relation(fields: [loadId], references: [id])
+  loadId    String?
+
+  @@index([orderId])
+}
+
+model Review {
+  id String @id @default(uuid())
+
+  loadId String
+  load   Load   @relation(fields: [loadId], references: [id])
+
+  fromUserId String
+  toUserId   String
+
+  fromUser User @relation("FromUser", fields: [fromUserId], references: [id])
+  toUser   User @relation("ToUser", fields: [toUserId], references: [id])
+
+  rating  Int
+  comment String
+
+  createdAt DateTime @default(now())
+
+  @@unique([fromUserId, loadId])
+}
+
+model Report {
+  id String @id @default(uuid())
+
+  reporterId String
+  reporter   User   @relation("Reporter", fields: [reporterId], references: [id])
+
+  reportedUserId String
+  reportedUser   User   @relation("ReportedUser", fields: [reportedUserId], references: [id])
+
+  reason    String
+  createdAt DateTime @default(now())
+}
+model Notification {
+  id        String   @id @default(uuid())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+
+  title     String
+  message   String
+
+  isRead    Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
